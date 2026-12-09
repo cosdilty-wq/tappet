@@ -47,6 +47,32 @@
   .card button { width: 100%; background: #4ade80; border: none; padding: 12px; border-radius: 8px; font-weight: 700; color: #111; margin-top: 8px; font-size: 15px; }
   .card button:disabled { background: #444; color: #888; }
   .card .sub { font-size: 12px; color: #9aa; margin-top: 4px; }
+
+  .wheel-wrap { position: relative; width: 220px; height: 220px; margin: 10px auto; }
+  .wheel {
+    width: 100%; height: 100%; border-radius: 50%;
+    background: conic-gradient(
+      #4ade80 0deg 60deg, #facc15 60deg 120deg, #22d3ee 120deg 180deg,
+      #a78bfa 180deg 240deg, #fb7185 240deg 300deg, #34d399 300deg 360deg
+    );
+    transition: transform 3s cubic-bezier(.15,.9,.25,1);
+    box-shadow: 0 0 0 6px #252540, 0 0 20px rgba(74,222,128,.4);
+  }
+  .wheel-center {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%);
+    width: 50px; height: 50px; border-radius: 50%; background: #1a1a2e;
+    display: flex; align-items: center; justify-content: center; font-size: 24px;
+    border: 3px solid #4ade80;
+  }
+  .wheel-pointer {
+    position: absolute; top: -6px; left: 50%; transform: translateX(-50%);
+    width: 0; height: 0; border-left: 12px solid transparent; border-right: 12px solid transparent;
+    border-top: 20px solid #fff; z-index: 2; filter: drop-shadow(0 2px 3px rgba(0,0,0,.6));
+  }
+  .wheel-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; font-size: 11px; color: #9aa; margin-top: 8px; }
+  .wheel-legend span { background: #252540; padding: 2px 8px; border-radius: 10px; }
+  .buff-timer { font-size: 12px; color: #facc15; margin-top: 6px; text-align: center; }
+
   .toast { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); background: #4ade80; color: #111; padding: 10px 18px; border-radius: 10px; font-weight: 700; opacity: 0; transition: opacity .3s; pointer-events: none; z-index: 100; }
   .toast.show { opacity: 1; }
 </style>
@@ -64,6 +90,20 @@
 
   <div class="energy-bar"><div class="energy-fill" id="energyFill"></div></div>
   <div class="energy-text" id="energyText">1000 / 1000</div>
+
+  <div class="section-title">Колесо удачи</div>
+  <div class="card" style="text-align:center">
+    <div class="wheel-wrap">
+      <div class="wheel-pointer"></div>
+      <div class="wheel" id="wheel"></div>
+      <div class="wheel-center">🎡</div>
+    </div>
+    <div class="wheel-legend">
+      <span>100</span><span>250</span><span>500</span><span>1000</span><span>2500</span><span>×2 буст</span>
+    </div>
+    <button id="spinBtn">Крутить</button>
+    <div class="buff-timer" id="buffTimer"></div>
+  </div>
 
   <div class="section-title">Апгрейды</div>
   <div class="upgrades" id="upgrades"></div>
@@ -93,6 +133,8 @@ const MAX_ENERGY_BASE = 1000;
 const ENERGY_REGEN = 3;
 const MY_BOT = 'tappet2024_bot';
 const QUEST_RESET_MS = 24 * 3600 * 1000;
+const SPIN_COOLDOWN_MS = 4 * 3600 * 1000;
+const BUFF_DURATION_MS = 5 * 60 * 1000;
 
 const upgrades = [
   { id: 'tap1', name: 'Крепкий палец', desc: '+1 за тап', baseCost: 100, effect: 'tap', value: 1 },
@@ -109,6 +151,15 @@ const questDefs = [
   { id: 'q_tap10', title: 'Тапни 10 раз', target: 10, rewardCoins: 200, rewardXp: 20 },
 ];
 
+const wheelSegments = [
+  { type: 'coins', value: 100 },
+  { type: 'coins', value: 250 },
+  { type: 'coins', value: 500 },
+  { type: 'coins', value: 1000 },
+  { type: 'coins', value: 2500 },
+  { type: 'buff' },
+];
+
 let state = JSON.parse(localStorage.getItem('tappet') || 'null') || null;
 if (!state) {
   state = {
@@ -117,13 +168,15 @@ if (!state) {
     lastDaily: 0, dailyStreak: 0,
     refId: null, refClaimed: false,
     level: 1, xp: 0,
-    quests: {}, questReset: Date.now()
+    quests: {}, questReset: Date.now(),
+    lastSpin: 0, buffUntil: 0
   };
 }
-// миграция со старых версий
 if (state.level === undefined) { state.level = 1; state.xp = 0; }
 if (!state.quests) { state.quests = {}; state.questReset = Date.now(); }
 if (!state.refId) state.refId = Math.random().toString(36).slice(2, 10);
+if (state.lastSpin === undefined) state.lastSpin = 0;
+if (state.buffUntil === undefined) state.buffUntil = 0;
 
 function save() { state.lastSave = Date.now(); localStorage.setItem('tappet', JSON.stringify(state)); }
 
@@ -160,11 +213,8 @@ function applyOffline() {
 applyOffline();
 
 function resetQuestsIfNeeded() {
-  const now = Date.now();
-  if (now - (state.questReset || 0) >= QUEST_RESET_MS) {
-    state.quests = {};
-    state.questReset = now;
-    save();
+  if (Date.now() - (state.questReset || 0) >= QUEST_RESET_MS) {
+    state.quests = {}; state.questReset = Date.now(); save();
   }
 }
 resetQuestsIfNeeded();
@@ -178,11 +228,7 @@ if (startParam && startParam !== state.refId && !state.refClaimed) {
 function costOf(u) { return Math.floor(u.baseCost * Math.pow(1.5, state.owned[u.id] || 0)); }
 function dailyBonusAmount() { return ((state.dailyStreak % 7) + 1) * 100; }
 function canClaimDaily() { return Date.now() - state.lastDaily >= 24 * 3600 * 1000; }
-
-function questProgress(id) {
-  const q = state.quests[id] || { progress: 0, claimed: false };
-  return q;
-}
+function currentTapPower() { return state.buffUntil > Date.now() ? state.tapPower * 2 : state.tapPower; }
 
 function incrementQuest(id, amount = 1) {
   if (!state.quests[id]) state.quests[id] = { progress: 0, claimed: false };
@@ -225,7 +271,7 @@ function render() {
   const qcont = document.getElementById('quests');
   qcont.innerHTML = '';
   questDefs.forEach(q => {
-    const p = questProgress(q.id);
+    const p = state.quests[q.id] || { progress: 0, claimed: false };
     const done = p.progress >= q.target;
     const div = document.createElement('div');
     div.className = 'quest';
@@ -243,6 +289,29 @@ function render() {
   });
   qcont.querySelectorAll('button').forEach(b => b.onclick = () => claimQuest(b.dataset.qid));
 
+  // колесо
+  const spinBtn = document.getElementById('spinBtn');
+  const canSpin = Date.now() - (state.lastSpin || 0) >= SPIN_COOLDOWN_MS;
+  spinBtn.disabled = !canSpin;
+  if (canSpin) {
+    spinBtn.textContent = 'Крутить';
+  } else {
+    const left = SPIN_COOLDOWN_MS - (Date.now() - state.lastSpin);
+    const h = Math.floor(left / 3600000);
+    const m = Math.floor((left % 3600000) / 60000);
+    spinBtn.textContent = `Через ${h}ч ${m}м`;
+  }
+  const buffTimer = document.getElementById('buffTimer');
+  if (state.buffUntil > Date.now()) {
+    const left = Math.floor((state.buffUntil - Date.now()) / 1000);
+    const mm = Math.floor(left / 60);
+    const ss = String(left % 60).padStart(2, '0');
+    buffTimer.textContent = `×2 к тапу активен: ${mm}:${ss}`;
+  } else {
+    buffTimer.textContent = '';
+  }
+
+  // бонус
   const day = (state.dailyStreak % 7) + 1;
   document.getElementById('dailySub').textContent =
     canClaimDaily() ? `День ${day} — ${day * 100} монет` : 'Уже получено. Возвращайся завтра!';
@@ -289,7 +358,8 @@ function spawnFloat(text, x, y) {
 const petEl = document.getElementById('pet');
 petEl.onclick = () => {
   if (state.energy < 1) return;
-  state.coins += state.tapPower;
+  const power = currentTapPower();
+  state.coins += power;
   state.energy = Math.max(0, state.energy - 1);
   addXp(1);
   incrementQuest('q_taps100', 1);
@@ -298,7 +368,7 @@ petEl.onclick = () => {
   setTimeout(() => petEl.classList.remove('bounce'), 80);
   const rect = petEl.getBoundingClientRect();
   const wrapRect = document.getElementById('petWrap').getBoundingClientRect();
-  spawnFloat(`+${state.tapPower}`, rect.left - wrapRect.left + rect.width / 2, rect.top - wrapRect.top);
+  spawnFloat(`+${power}`, rect.left - wrapRect.left + rect.width / 2, rect.top - wrapRect.top);
   tg?.HapticFeedback?.impactOccurred('light');
   render();
 };
@@ -312,6 +382,34 @@ document.getElementById('dailyBtn').onclick = () => {
   tg?.HapticFeedback?.impactOccurred('medium');
   toast(`+${bonus} монет!`);
   save(); render();
+};
+
+// ---- Колесо ----
+let spinRotation = 0;
+document.getElementById('spinBtn').onclick = () => {
+  if (Date.now() - (state.lastSpin || 0) < SPIN_COOLDOWN_MS) return;
+  const idx = Math.floor(Math.random() * wheelSegments.length);
+  const seg = wheelSegments[idx];
+  const segAngle = 360 / wheelSegments.length;
+  const targetAngle = 360 * 5 + (360 - idx * segAngle - segAngle / 2);
+  spinRotation += targetAngle;
+  const wheelEl = document.getElementById('wheel');
+  wheelEl.style.transform = `rotate(${spinRotation}deg)`;
+  state.lastSpin = Date.now();
+
+  setTimeout(() => {
+    if (seg.type === 'coins') {
+      state.coins += seg.value;
+      toast(`+${seg.value} монет!`);
+    } else {
+      state.buffUntil = Date.now() + BUFF_DURATION_MS;
+      toast('Бустер ×2 на 5 минут!');
+    }
+    tg?.HapticFeedback?.impactOccurred('medium');
+    save(); render();
+  }, 3100);
+
+  render();
 };
 
 document.getElementById('refBtn').onclick = () => {
