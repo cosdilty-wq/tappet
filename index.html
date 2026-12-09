@@ -11,32 +11,27 @@
     margin: 0; font-family: -apple-system, system-ui, sans-serif;
     background: #1a1a2e; color: #fff; user-select: none;
     display: flex; flex-direction: column; align-items: center;
-    min-height: 100vh; padding: 16px;
+    min-height: 100vh; padding: 16px; padding-bottom: 80px;
   }
   h1 { font-size: 22px; margin: 8px 0; }
   .coins { font-size: 36px; font-weight: 700; margin: 4px 0; }
   .perhour { font-size: 14px; color: #9aa; margin-bottom: 12px; }
-  .pet {
-    font-size: 120px; cursor: pointer; transition: transform .08s;
-    margin: 8px 0; line-height: 1;
-  }
+  .pet { font-size: 120px; cursor: pointer; transition: transform .08s; margin: 8px 0; line-height: 1; }
   .pet:active { transform: scale(.9); }
-  .energy-bar {
-    width: 100%; max-width: 320px; height: 12px; background: #333;
-    border-radius: 6px; overflow: hidden; margin: 8px 0;
-  }
+  .energy-bar { width: 100%; max-width: 320px; height: 12px; background: #333; border-radius: 6px; overflow: hidden; margin: 8px 0; }
   .energy-fill { height: 100%; background: #4ade80; transition: width .2s; }
   .energy-text { font-size: 13px; color: #9aa; }
   .upgrades { width: 100%; max-width: 360px; margin-top: 16px; }
-  .upgrade {
-    display: flex; justify-content: space-between; align-items: center;
-    background: #252540; padding: 12px; border-radius: 10px; margin-bottom: 8px;
-  }
-  .upgrade button {
-    background: #4ade80; border: none; padding: 8px 14px;
-    border-radius: 8px; font-weight: 600; color: #111;
-  }
+  .upgrade { display: flex; justify-content: space-between; align-items: center; background: #252540; padding: 12px; border-radius: 10px; margin-bottom: 8px; }
+  .upgrade button { background: #4ade80; border: none; padding: 8px 14px; border-radius: 8px; font-weight: 600; color: #111; }
   .upgrade button:disabled { background: #444; color: #888; }
+  .section-title { width: 100%; max-width: 360px; margin: 20px 0 8px; font-size: 16px; color: #9aa; text-transform: uppercase; letter-spacing: 1px; }
+  .card { width: 100%; max-width: 360px; background: #252540; padding: 14px; border-radius: 12px; margin-bottom: 10px; }
+  .card button { width: 100%; background: #4ade80; border: none; padding: 12px; border-radius: 8px; font-weight: 700; color: #111; margin-top: 8px; font-size: 15px; }
+  .card button:disabled { background: #444; color: #888; }
+  .card .sub { font-size: 12px; color: #9aa; margin-top: 4px; }
+  .toast { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); background: #4ade80; color: #111; padding: 10px 18px; border-radius: 10px; font-weight: 700; opacity: 0; transition: opacity .3s; pointer-events: none; z-index: 100; }
+  .toast.show { opacity: 1; }
 </style>
 </head>
 <body>
@@ -46,15 +41,31 @@
   <div class="pet" id="pet">🐹</div>
   <div class="energy-bar"><div class="energy-fill" id="energyFill"></div></div>
   <div class="energy-text" id="energyText">1000 / 1000</div>
+
+  <div class="section-title">Апгрейды</div>
   <div class="upgrades" id="upgrades"></div>
+
+  <div class="section-title">Бонусы</div>
+  <div class="card">
+    <div><b>Ежедневный бонус</b></div>
+    <div class="sub" id="dailySub">День 1 — 100 монет</div>
+    <button id="dailyBtn">Забрать бонус</button>
+  </div>
+  <div class="card">
+    <div><b>Пригласить друга</b></div>
+    <div class="sub" id="refSub">За каждого друга — 1000 монет</div>
+    <button id="refBtn">Поделиться ссылкой</button>
+  </div>
+
+  <div class="toast" id="toast"></div>
 
 <script>
 const tg = window.Telegram?.WebApp;
 tg?.ready();
 tg?.expand();
 
-const MAX_ENERGY = 1000;
-const ENERGY_REGEN = 3; // в секунду
+const MAX_ENERGY_BASE = 1000;
+const ENERGY_REGEN = 3;
 
 const upgrades = [
   { id: 'tap1', name: 'Крепкий палец', desc: '+1 за тап', baseCost: 100, effect: 'tap', value: 1 },
@@ -65,38 +76,70 @@ const upgrades = [
 ];
 
 let state = JSON.parse(localStorage.getItem('tappet') || 'null') || {
-  coins: 0, energy: MAX_ENERGY, maxEnergy: MAX_ENERGY,
-  tapPower: 1, passive: 0, owned: {}, lastSave: Date.now()
+  coins: 0, energy: MAX_ENERGY_BASE, maxEnergy: MAX_ENERGY_BASE,
+  tapPower: 1, passive: 0, owned: {}, lastSave: Date.now(),
+  lastDaily: 0, dailyStreak: 0,
+  refId: null, refClaimed: false
 };
+
+// генерация ID игрока для реферальной ссылки
+if (!state.refId) {
+  state.refId = Math.random().toString(36).slice(2, 10);
+  localStorage.setItem('tappet', JSON.stringify(state));
+}
 
 function save() {
   state.lastSave = Date.now();
   localStorage.setItem('tappet', JSON.stringify(state));
 }
 
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 1800);
+}
+
 function applyOffline() {
   const now = Date.now();
   const hours = (now - state.lastSave) / 3600000;
   if (hours > 0 && state.passive > 0) {
-    const earned = Math.floor(state.passive * hours);
-    state.coins += earned;
+    state.coins += Math.floor(state.passive * hours);
     state.energy = Math.min(state.maxEnergy, state.energy + ENERGY_REGEN * (now - state.lastSave) / 1000);
   }
 }
 applyOffline();
+
+// ---- Рефералка: парсим startapp при первом открытии ----
+const startParam = tg?.initDataUnsafe?.start_param;
+if (startParam && startParam !== state.refId && !state.refClaimed) {
+  // без сервера: начисляем себе бонус за переход по чужой ссылке
+  state.coins += 1000;
+  state.refClaimed = true;
+  save();
+  setTimeout(() => toast('+1000 за переход по ссылке!'), 600);
+}
 
 function costOf(u) {
   const owned = state.owned[u.id] || 0;
   return Math.floor(u.baseCost * Math.pow(1.5, owned));
 }
 
+function dailyBonusAmount() {
+  const day = (state.dailyStreak % 7) + 1;
+  return day * 100;
+}
+
+function canClaimDaily() {
+  const now = Date.now();
+  return now - state.lastDaily >= 24 * 3600 * 1000;
+}
+
 function render() {
   document.getElementById('coins').textContent = Math.floor(state.coins).toLocaleString('ru-RU');
   document.getElementById('perhour').textContent = `+${state.passive} / час`;
-  document.getElementById('energyText').textContent =
-    `${Math.floor(state.energy)} / ${state.maxEnergy}`;
-  document.getElementById('energyFill').style.width =
-    `${(state.energy / state.maxEnergy) * 100}%`;
+  document.getElementById('energyText').textContent = `${Math.floor(state.energy)} / ${state.maxEnergy}`;
+  document.getElementById('energyFill').style.width = `${(state.energy / state.maxEnergy) * 100}%`;
 
   const cont = document.getElementById('upgrades');
   cont.innerHTML = '';
@@ -114,9 +157,15 @@ function render() {
     `;
     cont.appendChild(div);
   });
-  cont.querySelectorAll('button').forEach(b => {
-    b.onclick = () => buy(b.dataset.id);
-  });
+  cont.querySelectorAll('button').forEach(b => b.onclick = () => buy(b.dataset.id));
+
+  // daily
+  const day = (state.dailyStreak % 7) + 1;
+  document.getElementById('dailySub').textContent =
+    canClaimDaily() ? `День ${day} — ${day * 100} монет` : `Уже получено. Возвращайся завтра!`;
+  const dailyBtn = document.getElementById('dailyBtn');
+  dailyBtn.disabled = !canClaimDaily();
+  dailyBtn.textContent = canClaimDaily() ? 'Забрать бонус' : 'Получено сегодня';
 }
 
 function buy(id) {
@@ -132,7 +181,7 @@ function buy(id) {
   save(); render();
 }
 
-document.getElementById('pet').onclick = (e) => {
+document.getElementById('pet').onclick = () => {
   if (state.energy < 1) return;
   state.coins += state.tapPower;
   state.energy = Math.max(0, state.energy - 1);
@@ -140,13 +189,34 @@ document.getElementById('pet').onclick = (e) => {
   render();
 };
 
+document.getElementById('dailyBtn').onclick = () => {
+  if (!canClaimDaily()) return;
+  const bonus = dailyBonusAmount();
+  state.coins += bonus;
+  state.lastDaily = Date.now();
+  state.dailyStreak += 1;
+  tg?.HapticFeedback?.impactOccurred('medium');
+  toast(`+${bonus} монет!`);
+  save(); render();
+};
+
+document.getElementById('refBtn').onclick = () => {
+  const botUsername = (tg?.initDataUnsafe?.user) ? null : null; // без бэка username бота неизвестен
+  // используем текущий бот через tg.initDataUnsafe.start_param не даёт username.
+  // Проще: ты сам подставишь username своего бота в строку ниже.
+  const MY_BOT = 'ТВОЙ_БОТ_USERNAME'; // ЗАМЕНИ на username своего бота без @
+  const link = `https://t.me/${MY_BOT}?startapp=${state.refId}`;
+  if (MY_BOT === 'ТВОЙ_БОТ_USERNAME') {
+    toast('Впиши username бота в коде (MY_BOT)');
+    return;
+  }
+  if (tg?.openTelegramLink) tg.openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent('Заходи в TapPet!')}`);
+  else window.open(`https://t.me/share/url?url=${encodeURIComponent(link)}&text=Заходи`, '_blank');
+};
+
 setInterval(() => {
-  if (state.energy < state.maxEnergy) {
-    state.energy = Math.min(state.maxEnergy, state.energy + ENERGY_REGEN);
-  }
-  if (state.passive > 0) {
-    state.coins += state.passive / 3600;
-  }
+  if (state.energy < state.maxEnergy) state.energy = Math.min(state.maxEnergy, state.energy + ENERGY_REGEN);
+  if (state.passive > 0) state.coins += state.passive / 3600;
   render();
 }, 1000);
 
