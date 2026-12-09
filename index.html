@@ -62,7 +62,7 @@
   .energy-bar { width: 100%; max-width: 320px; height: 12px; background: #333; border-radius: 6px; overflow: hidden; margin: 8px 0; }
   .energy-fill { height: 100%; background: #4ade80; transition: width .2s; }
   .energy-text { font-size: 13px; color: #9aa; }
-  .upgrades, .quests, .boosters { width: 100%; max-width: 360px; margin-top: 16px; }
+  .upgrades, .quests, .boosters, .skins { width: 100%; max-width: 360px; margin-top: 16px; }
   .upgrade, .quest, .booster { display: flex; justify-content: space-between; align-items: center; background: #252540; padding: 12px; border-radius: 10px; margin-bottom: 8px; gap: 10px; }
   .upgrade button, .quest button, .booster button { background: #4ade80; border: none; padding: 8px 14px; border-radius: 8px; font-weight: 600; color: #111; white-space: nowrap; }
   .upgrade button:disabled, .quest button:disabled, .booster button:disabled { background: #444; color: #888; }
@@ -74,6 +74,19 @@
   .card button { width: 100%; background: #4ade80; border: none; padding: 12px; border-radius: 8px; font-weight: 700; color: #111; margin-top: 8px; font-size: 15px; }
   .card button:disabled { background: #444; color: #888; }
   .card .sub { font-size: 12px; color: #9aa; margin-top: 4px; }
+
+  /* Скины */
+  .skins-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .skin-item {
+    background: #252540; border-radius: 10px; padding: 8px 4px; text-align: center;
+    cursor: pointer; border: 2px solid transparent; transition: border .2s;
+  }
+  .skin-item.selected { border-color: #4ade80; }
+  .skin-item.locked { opacity: .55; }
+  .skin-emoji { font-size: 34px; line-height: 1.1; }
+  .skin-cost { font-size: 10px; color: #9aa; margin-top: 2px; }
+  .skin-cost.owned { color: #4ade80; font-weight: 700; }
+  .skin-cost.equipped { color: #facc15; font-weight: 700; }
 
   .wheel-container { position: relative; width: 250px; height: 250px; margin: 12px auto; }
   .wheel-pointer {
@@ -115,6 +128,9 @@
 
   <div class="energy-bar"><div class="energy-fill" id="energyFill"></div></div>
   <div class="energy-text" id="energyText">1000 / 1000</div>
+
+  <div class="section-title">Скины</div>
+  <div class="skins" id="skins"></div>
 
   <div class="section-title">Бустеры</div>
   <div class="boosters" id="boosters"></div>
@@ -182,6 +198,18 @@ const boosterDefs = [
   { id: 'b_energy', name: 'Полная энергия', desc: 'Мгновенно', multiplier: 0, durationMs: 0, cost: 300 },
 ];
 
+// Скины: emoji, цена (0 = бесплатно), name
+const skinDefs = [
+  { id: 's_hamster', emoji: '🐹', name: 'Хомяк', cost: 0 },
+  { id: 's_cat', emoji: '🐱', name: 'Кот', cost: 0 },
+  { id: 's_fox', emoji: '🦊', name: 'Лиса', cost: 2000 },
+  { id: 's_frog', emoji: '🐸', name: 'Жаба', cost: 2000 },
+  { id: 's_panda', emoji: '🐼', name: 'Панда', cost: 5000 },
+  { id: 's_penguin', emoji: '🐧', name: 'Пингвин', cost: 5000 },
+  { id: 's_unicorn', emoji: '🦄', name: 'Единорог', cost: 10000 },
+  { id: 's_dragon', emoji: '🐲', name: 'Дракон', cost: 20000 },
+];
+
 const wheelSegments = [
   { type: 'coins', value: 100,  label: '100',  color: '#4ade80' },
   { type: 'coins', value: 250,  label: '250',  color: '#facc15' },
@@ -226,7 +254,8 @@ if (!state) {
     refId: null, refClaimed: false,
     level: 1, xp: 0,
     quests: {}, questReset: Date.now(),
-    lastSpin: 0, buffUntil: 0, buffMult: 1
+    lastSpin: 0, buffUntil: 0, buffMult: 1,
+    ownedSkins: ['s_hamster'], activeSkin: 's_hamster'
   };
 }
 if (state.level === undefined) { state.level = 1; state.xp = 0; }
@@ -235,6 +264,8 @@ if (!state.refId) state.refId = Math.random().toString(36).slice(2, 10);
 if (state.lastSpin === undefined) state.lastSpin = 0;
 if (state.buffUntil === undefined) state.buffUntil = 0;
 if (state.buffMult === undefined) state.buffMult = 1;
+if (!state.ownedSkins) state.ownedSkins = ['s_hamster'];
+if (!state.activeSkin) state.activeSkin = 's_hamster';
 
 function save() { state.lastSave = Date.now(); localStorage.setItem('tappet', JSON.stringify(state)); }
 
@@ -318,6 +349,51 @@ function updateBuffVisuals() {
   }
 }
 
+function renderSkins() {
+  const cont = document.getElementById('skins');
+  cont.innerHTML = '';
+  const grid = document.createElement('div');
+  grid.className = 'skins-grid';
+  skinDefs.forEach(s => {
+    const owned = state.ownedSkins.includes(s.id);
+    const equipped = state.activeSkin === s.id;
+    const div = document.createElement('div');
+    div.className = 'skin-item' + (equipped ? ' selected' : '') + (!owned ? ' locked' : '');
+    let costLabel = '';
+    if (equipped) costLabel = '<div class="skin-cost equipped">Надет</div>';
+    else if (owned) costLabel = '<div class="skin-cost owned">Есть</div>';
+    else costLabel = `<div class="skin-cost">${s.cost}</div>`;
+    div.innerHTML = `<div class="skin-emoji">${s.emoji}</div>${costLabel}`;
+    div.onclick = () => selectOrBuySkin(s.id);
+    grid.appendChild(div);
+  });
+  cont.appendChild(grid);
+
+  const petEl = document.getElementById('pet');
+  const skin = skinDefs.find(x => x.id === state.activeSkin) || skinDefs[0];
+  petEl.textContent = skin.emoji;
+}
+
+function selectOrBuySkin(id) {
+  const s = skinDefs.find(x => x.id === id);
+  const owned = state.ownedSkins.includes(id);
+  if (owned) {
+    state.activeSkin = id;
+    toast(`Скин «${s.name}» надет`);
+  } else {
+    if (state.coins < s.cost) {
+      toast('Не хватает монет');
+      return;
+    }
+    state.coins -= s.cost;
+    state.ownedSkins.push(id);
+    state.activeSkin = id;
+    toast(`Куплен скин «${s.name}»!`);
+  }
+  tg?.HapticFeedback?.impactOccurred('medium');
+  save(); render();
+}
+
 function render() {
   document.getElementById('coins').textContent = Math.floor(state.coins).toLocaleString('ru-RU');
   document.getElementById('perhour').textContent = `+${passiveWithLevels()} / час`;
@@ -329,6 +405,7 @@ function render() {
   document.getElementById('energyFill').style.width = `${(state.energy / state.maxEnergy) * 100}%`;
 
   updateBuffVisuals();
+  renderSkins();
 
   const bcont = document.getElementById('boosters');
   bcont.innerHTML = '';
@@ -487,71 +564,4 @@ petEl.onclick = () => {
   setTimeout(() => petEl.classList.remove('bounce'), 80);
   const rect = petEl.getBoundingClientRect();
   const wrapRect = document.getElementById('petWrap').getBoundingClientRect();
-  const isX3 = isBuffActive() && (state.buffMult || 2) >= 3;
-  spawnFloat(`+${power}`, rect.left - wrapRect.left + rect.width / 2, rect.top - wrapRect.top, isX3);
-  tg?.HapticFeedback?.impactOccurred('light');
-  render();
-};
-
-document.getElementById('dailyBtn').onclick = () => {
-  if (!canClaimDaily()) return;
-  const bonus = dailyBonusAmount();
-  state.coins += bonus; state.lastDaily = Date.now(); state.dailyStreak += 1;
-  addXp(50);
-  incrementQuest('q_daily', 1);
-  tg?.HapticFeedback?.impactOccurred('medium');
-  toast(`+${bonus} монет!`);
-  save(); render();
-};
-
-let spinRotation = 0;
-document.getElementById('spinBtn').onclick = () => {
-  if (Date.now() - (state.lastSpin || 0) < SPIN_COOLDOWN_MS) return;
-  const idx = Math.floor(Math.random() * wheelSegments.length);
-  const seg = wheelSegments[idx];
-  const n = wheelSegments.length;
-  const segAngle = 360 / n;
-  const baseRot = -(idx * segAngle + segAngle / 2);
-  spinRotation += 360 * 5 + baseRot - (spinRotation % 360);
-  const wheelEl = document.getElementById('wheel');
-  wheelEl.style.transform = `rotate(${spinRotation}deg)`;
-  state.lastSpin = Date.now();
-  document.getElementById('spinResult').textContent = 'Крутится...';
-
-  setTimeout(() => {
-    if (seg.type === 'coins') {
-      state.coins += seg.value;
-      document.getElementById('spinResult').textContent = `Выпало: +${seg.value} монет!`;
-      toast(`+${seg.value} монет!`);
-    } else {
-      state.buffUntil = Date.now() + 5 * 60 * 1000;
-      state.buffMult = 2;
-      document.getElementById('spinResult').textContent = 'Выпало: бустер ×2 на 5 минут!';
-      toast('Бустер ×2 на 5 минут!');
-    }
-    tg?.HapticFeedback?.impactOccurred('medium');
-    save(); render();
-  }, 3100);
-
-  render();
-};
-
-document.getElementById('refBtn').onclick = () => {
-  const link = `https://t.me/${MY_BOT}?startapp=${state.refId}`;
-  const text = 'Заходи в TapPet!';
-  if (tg?.openTelegramLink) tg.openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(text)}`);
-  else window.open(`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(text)}`, '_blank');
-};
-
-setInterval(() => {
-  if (state.energy < state.maxEnergy) state.energy = Math.min(state.maxEnergy, state.energy + ENERGY_REGEN);
-  if (state.passive > 0) state.coins += passiveWithLevels() / 3600;
-  resetQuestsIfNeeded();
-  render();
-}, 1000);
-setInterval(save, 5000);
-window.addEventListener('beforeunload', save);
-render();
-</script>
-</body>
-</html>
+  const isX3 = isBuffActive
