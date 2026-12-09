@@ -48,29 +48,24 @@
   .card button:disabled { background: #444; color: #888; }
   .card .sub { font-size: 12px; color: #9aa; margin-top: 4px; }
 
-  .wheel-wrap { position: relative; width: 220px; height: 220px; margin: 10px auto; }
-  .wheel {
-    width: 100%; height: 100%; border-radius: 50%;
-    background: conic-gradient(
-      #4ade80 0deg 60deg, #facc15 60deg 120deg, #22d3ee 120deg 180deg,
-      #a78bfa 180deg 240deg, #fb7185 240deg 300deg, #34d399 300deg 360deg
-    );
-    transition: transform 3s cubic-bezier(.15,.9,.25,1);
-    box-shadow: 0 0 0 6px #252540, 0 0 20px rgba(74,222,128,.4);
+  /* --- Колесо --- */
+  .wheel-container { position: relative; width: 250px; height: 250px; margin: 12px auto; }
+  .wheel-pointer {
+    position: absolute; top: -10px; left: 50%; transform: translateX(-50%);
+    width: 0; height: 0; border-left: 14px solid transparent; border-right: 14px solid transparent;
+    border-top: 24px solid #fff; z-index: 5; filter: drop-shadow(0 2px 3px rgba(0,0,0,.6));
   }
+  .wheel-svg { width: 100%; height: 100%; transition: transform 3s cubic-bezier(.15,.9,.25,1); display: block; }
   .wheel-center {
     position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%);
-    width: 50px; height: 50px; border-radius: 50%; background: #1a1a2e;
-    display: flex; align-items: center; justify-content: center; font-size: 24px;
-    border: 3px solid #4ade80;
+    width: 56px; height: 56px; border-radius: 50%; background: #1a1a2e;
+    display: flex; align-items: center; justify-content: center; font-size: 26px;
+    border: 3px solid #4ade80; box-shadow: 0 0 12px rgba(74,222,128,.5);
   }
-  .wheel-pointer {
-    position: absolute; top: -6px; left: 50%; transform: translateX(-50%);
-    width: 0; height: 0; border-left: 12px solid transparent; border-right: 12px solid transparent;
-    border-top: 20px solid #fff; z-index: 2; filter: drop-shadow(0 2px 3px rgba(0,0,0,.6));
+  .spin-result {
+    margin: 10px 0 4px; font-size: 16px; font-weight: 700; color: #facc15;
+    min-height: 22px; text-align: center;
   }
-  .wheel-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; font-size: 11px; color: #9aa; margin-top: 8px; }
-  .wheel-legend span { background: #252540; padding: 2px 8px; border-radius: 10px; }
   .buff-timer { font-size: 12px; color: #facc15; margin-top: 6px; text-align: center; }
 
   .toast { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); background: #4ade80; color: #111; padding: 10px 18px; border-radius: 10px; font-weight: 700; opacity: 0; transition: opacity .3s; pointer-events: none; z-index: 100; }
@@ -93,14 +88,12 @@
 
   <div class="section-title">Колесо удачи</div>
   <div class="card" style="text-align:center">
-    <div class="wheel-wrap">
+    <div class="wheel-container">
       <div class="wheel-pointer"></div>
-      <div class="wheel" id="wheel"></div>
+      <svg class="wheel-svg" id="wheel" viewBox="0 0 200 200"></svg>
       <div class="wheel-center">🎡</div>
     </div>
-    <div class="wheel-legend">
-      <span>100</span><span>250</span><span>500</span><span>1000</span><span>2500</span><span>×2 буст</span>
-    </div>
+    <div class="spin-result" id="spinResult"></div>
     <button id="spinBtn">Крутить</button>
     <div class="buff-timer" id="buffTimer"></div>
   </div>
@@ -151,14 +144,44 @@ const questDefs = [
   { id: 'q_tap10', title: 'Тапни 10 раз', target: 10, rewardCoins: 200, rewardXp: 20 },
 ];
 
+// 6 секторов с подписями
 const wheelSegments = [
-  { type: 'coins', value: 100 },
-  { type: 'coins', value: 250 },
-  { type: 'coins', value: 500 },
-  { type: 'coins', value: 1000 },
-  { type: 'coins', value: 2500 },
-  { type: 'buff' },
+  { type: 'coins', value: 100,  label: '100',  color: '#4ade80' },
+  { type: 'coins', value: 250,  label: '250',  color: '#facc15' },
+  { type: 'coins', value: 500,  label: '500',  color: '#22d3ee' },
+  { type: 'coins', value: 1000, label: '1000', color: '#a78bfa' },
+  { type: 'coins', value: 2500, label: '2500', color: '#fb7185' },
+  { type: 'buff',  value: 0,    label: '×2',   color: '#34d399' },
 ];
+
+// Рисуем SVG-колесо с подписями
+function buildWheelSVG() {
+  const svg = document.getElementById('wheel');
+  const cx = 100, cy = 100, r = 95;
+  const n = wheelSegments.length;
+  const segAngle = 360 / n;
+  let html = '';
+  wheelSegments.forEach((seg, i) => {
+    // сектор: начинается сверху (-90°), идёт по часовой
+    const start = -90 + i * segAngle;
+    const end = start + segAngle;
+    const rad = (a) => (a * Math.PI) / 180;
+    const x1 = cx + r * Math.cos(rad(start));
+    const y1 = cy + r * Math.sin(rad(start));
+    const x2 = cx + r * Math.cos(rad(end));
+    const y2 = cy + r * Math.sin(rad(end));
+    const largeArc = segAngle > 180 ? 1 : 0;
+    html += `<path d="M ${cx} ${cy} L ${x1} ${y1} A ${r} ${r} 0 ${largeArc} 1 ${x2} ${y2} Z" fill="${seg.color}" stroke="#1a1a2e" stroke-width="2"/>`;
+    // подпись по центру сектора
+    const mid = start + segAngle / 2;
+    const tx = cx + (r * 0.62) * Math.cos(rad(mid));
+    const ty = cy + (r * 0.62) * Math.sin(rad(mid));
+    html += `<text x="${tx}" y="${ty}" text-anchor="middle" dominant-baseline="middle"
+      font-size="14" font-weight="800" fill="#111" transform="rotate(${mid + 90} ${tx} ${ty})">${seg.label}</text>`;
+  });
+  svg.innerHTML = html;
+}
+buildWheelSVG();
 
 let state = JSON.parse(localStorage.getItem('tappet') || 'null') || null;
 if (!state) {
@@ -249,7 +272,6 @@ function render() {
   document.getElementById('energyText').textContent = `${Math.floor(state.energy)} / ${state.maxEnergy}`;
   document.getElementById('energyFill').style.width = `${(state.energy / state.maxEnergy) * 100}%`;
 
-  // апгрейды
   const cont = document.getElementById('upgrades');
   cont.innerHTML = '';
   upgrades.forEach(u => {
@@ -267,7 +289,6 @@ function render() {
   });
   cont.querySelectorAll('button').forEach(b => b.onclick = () => buy(b.dataset.id));
 
-  // квесты
   const qcont = document.getElementById('quests');
   qcont.innerHTML = '';
   questDefs.forEach(q => {
@@ -289,7 +310,6 @@ function render() {
   });
   qcont.querySelectorAll('button').forEach(b => b.onclick = () => claimQuest(b.dataset.qid));
 
-  // колесо
   const spinBtn = document.getElementById('spinBtn');
   const canSpin = Date.now() - (state.lastSpin || 0) >= SPIN_COOLDOWN_MS;
   spinBtn.disabled = !canSpin;
@@ -311,7 +331,6 @@ function render() {
     buffTimer.textContent = '';
   }
 
-  // бонус
   const day = (state.dailyStreak % 7) + 1;
   document.getElementById('dailySub').textContent =
     canClaimDaily() ? `День ${day} — ${day * 100} монет` : 'Уже получено. Возвращайся завтра!';
@@ -390,19 +409,30 @@ document.getElementById('spinBtn').onclick = () => {
   if (Date.now() - (state.lastSpin || 0) < SPIN_COOLDOWN_MS) return;
   const idx = Math.floor(Math.random() * wheelSegments.length);
   const seg = wheelSegments[idx];
-  const segAngle = 360 / wheelSegments.length;
-  const targetAngle = 360 * 5 + (360 - idx * segAngle - segAngle / 2);
-  spinRotation += targetAngle;
+  const n = wheelSegments.length;
+  const segAngle = 360 / n;
+  // указатель сверху (12 часов). Чтобы сектор idx оказался под указателем,
+  // колесо должно повернуться так, чтобы центр сектора попал на -90°.
+  // Сектор idx в SVG начинается под углом -90 + idx*segAngle (по часовой).
+  // Центр сектора: -90 + idx*segAngle + segAngle/2.
+  // Нужно: (центр + rotation) ≡ -90 (mod 360)
+  // rotation = -90 - центр = -90 - (-90 + idx*segAngle + segAngle/2) = -(idx*segAngle + segAngle/2)
+  // добавим 5 полных оборотов для эффекта
+  const baseRot = -(idx * segAngle + segAngle / 2);
+  spinRotation += 360 * 5 + baseRot - (spinRotation % 360);
   const wheelEl = document.getElementById('wheel');
   wheelEl.style.transform = `rotate(${spinRotation}deg)`;
   state.lastSpin = Date.now();
+  document.getElementById('spinResult').textContent = 'Крутится...';
 
   setTimeout(() => {
     if (seg.type === 'coins') {
       state.coins += seg.value;
+      document.getElementById('spinResult').textContent = `Выпало: +${seg.value} монет!`;
       toast(`+${seg.value} монет!`);
     } else {
       state.buffUntil = Date.now() + BUFF_DURATION_MS;
+      document.getElementById('spinResult').textContent = 'Выпало: бустер ×2 на 5 минут!';
       toast('Бустер ×2 на 5 минут!');
     }
     tg?.HapticFeedback?.impactOccurred('medium');
