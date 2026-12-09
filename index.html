@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+<title>TapPet</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0; font-family: -apple-system, system-ui, sans-serif;
+    background: #1a1a2e; color: #fff; user-select: none;
+    display: flex; flex-direction: column; align-items: center;
+    min-height: 100vh; padding: 16px;
+  }
+  h1 { font-size: 22px; margin: 8px 0; }
+  .coins { font-size: 36px; font-weight: 700; margin: 4px 0; }
+  .perhour { font-size: 14px; color: #9aa; margin-bottom: 12px; }
+  .pet {
+    font-size: 120px; cursor: pointer; transition: transform .08s;
+    margin: 8px 0; line-height: 1;
+  }
+  .pet:active { transform: scale(.9); }
+  .energy-bar {
+    width: 100%; max-width: 320px; height: 12px; background: #333;
+    border-radius: 6px; overflow: hidden; margin: 8px 0;
+  }
+  .energy-fill { height: 100%; background: #4ade80; transition: width .2s; }
+  .energy-text { font-size: 13px; color: #9aa; }
+  .upgrades { width: 100%; max-width: 360px; margin-top: 16px; }
+  .upgrade {
+    display: flex; justify-content: space-between; align-items: center;
+    background: #252540; padding: 12px; border-radius: 10px; margin-bottom: 8px;
+  }
+  .upgrade button {
+    background: #4ade80; border: none; padding: 8px 14px;
+    border-radius: 8px; font-weight: 600; color: #111;
+  }
+  .upgrade button:disabled { background: #444; color: #888; }
+</style>
+</head>
+<body>
+  <h1>TapPet</h1>
+  <div class="coins" id="coins">0</div>
+  <div class="perhour" id="perhour">+0 / час</div>
+  <div class="pet" id="pet">🐹</div>
+  <div class="energy-bar"><div class="energy-fill" id="energyFill"></div></div>
+  <div class="energy-text" id="energyText">1000 / 1000</div>
+  <div class="upgrades" id="upgrades"></div>
+
+<script>
+const tg = window.Telegram?.WebApp;
+tg?.ready();
+tg?.expand();
+
+const MAX_ENERGY = 1000;
+const ENERGY_REGEN = 3; // в секунду
+
+const upgrades = [
+  { id: 'tap1', name: 'Крепкий палец', desc: '+1 за тап', baseCost: 100, effect: 'tap', value: 1 },
+  { id: 'tap2', name: 'Двойной тап', desc: '+2 за тап', baseCost: 500, effect: 'tap', value: 2 },
+  { id: 'pass1', name: 'Мини-ферма', desc: '+10 / час', baseCost: 1000, effect: 'passive', value: 10 },
+  { id: 'pass2', name: 'Ферма', desc: '+50 / час', baseCost: 5000, effect: 'passive', value: 50 },
+  { id: 'energy1', name: 'Запас энергии', desc: '+500 макс. энергии', baseCost: 2000, effect: 'energy', value: 500 },
+];
+
+let state = JSON.parse(localStorage.getItem('tappet') || 'null') || {
+  coins: 0, energy: MAX_ENERGY, maxEnergy: MAX_ENERGY,
+  tapPower: 1, passive: 0, owned: {}, lastSave: Date.now()
+};
+
+function save() {
+  state.lastSave = Date.now();
+  localStorage.setItem('tappet', JSON.stringify(state));
+}
+
+function applyOffline() {
+  const now = Date.now();
+  const hours = (now - state.lastSave) / 3600000;
+  if (hours > 0 && state.passive > 0) {
+    const earned = Math.floor(state.passive * hours);
+    state.coins += earned;
+    state.energy = Math.min(state.maxEnergy, state.energy + ENERGY_REGEN * (now - state.lastSave) / 1000);
+  }
+}
+applyOffline();
+
+function costOf(u) {
+  const owned = state.owned[u.id] || 0;
+  return Math.floor(u.baseCost * Math.pow(1.5, owned));
+}
+
+function render() {
+  document.getElementById('coins').textContent = Math.floor(state.coins).toLocaleString('ru-RU');
+  document.getElementById('perhour').textContent = `+${state.passive} / час`;
+  document.getElementById('energyText').textContent =
+    `${Math.floor(state.energy)} / ${state.maxEnergy}`;
+  document.getElementById('energyFill').style.width =
+    `${(state.energy / state.maxEnergy) * 100}%`;
+
+  const cont = document.getElementById('upgrades');
+  cont.innerHTML = '';
+  upgrades.forEach(u => {
+    const owned = state.owned[u.id] || 0;
+    const cost = costOf(u);
+    const div = document.createElement('div');
+    div.className = 'upgrade';
+    div.innerHTML = `
+      <div>
+        <div><b>${u.name}</b> ${owned ? `x${owned}` : ''}</div>
+        <div style="font-size:12px;color:#9aa">${u.desc}</div>
+      </div>
+      <button ${state.coins < cost ? 'disabled' : ''} data-id="${u.id}">${cost}</button>
+    `;
+    cont.appendChild(div);
+  });
+  cont.querySelectorAll('button').forEach(b => {
+    b.onclick = () => buy(b.dataset.id);
+  });
+}
+
+function buy(id) {
+  const u = upgrades.find(x => x.id === id);
+  const cost = costOf(u);
+  if (state.coins < cost) return;
+  state.coins -= cost;
+  state.owned[id] = (state.owned[id] || 0) + 1;
+  if (u.effect === 'tap') state.tapPower += u.value;
+  if (u.effect === 'passive') state.passive += u.value;
+  if (u.effect === 'energy') { state.maxEnergy += u.value; state.energy += u.value; }
+  tg?.HapticFeedback?.impactOccurred('medium');
+  save(); render();
+}
+
+document.getElementById('pet').onclick = (e) => {
+  if (state.energy < 1) return;
+  state.coins += state.tapPower;
+  state.energy = Math.max(0, state.energy - 1);
+  tg?.HapticFeedback?.impactOccurred('light');
+  render();
+};
+
+setInterval(() => {
+  if (state.energy < state.maxEnergy) {
+    state.energy = Math.min(state.maxEnergy, state.energy + ENERGY_REGEN);
+  }
+  if (state.passive > 0) {
+    state.coins += state.passive / 3600;
+  }
+  render();
+}, 1000);
+
+setInterval(save, 5000);
+window.addEventListener('beforeunload', save);
+
+render();
+</script>
+</body>
+</html>
