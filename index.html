@@ -66,6 +66,7 @@ tg?.expand();
 
 const MAX_ENERGY_BASE = 1000;
 const ENERGY_REGEN = 3;
+const MY_BOT = 'tappet2024_bot'; // твой бот
 
 const upgrades = [
   { id: 'tap1', name: 'Крепкий палец', desc: '+1 за тап', baseCost: 100, effect: 'tap', value: 1 },
@@ -82,7 +83,6 @@ let state = JSON.parse(localStorage.getItem('tappet') || 'null') || {
   refId: null, refClaimed: false
 };
 
-// генерация ID игрока для реферальной ссылки
 if (!state.refId) {
   state.refId = Math.random().toString(36).slice(2, 10);
   localStorage.setItem('tappet', JSON.stringify(state));
@@ -110,10 +110,8 @@ function applyOffline() {
 }
 applyOffline();
 
-// ---- Рефералка: парсим startapp при первом открытии ----
 const startParam = tg?.initDataUnsafe?.start_param;
 if (startParam && startParam !== state.refId && !state.refClaimed) {
-  // без сервера: начисляем себе бонус за переход по чужой ссылке
   state.coins += 1000;
   state.refClaimed = true;
   save();
@@ -131,8 +129,7 @@ function dailyBonusAmount() {
 }
 
 function canClaimDaily() {
-  const now = Date.now();
-  return now - state.lastDaily >= 24 * 3600 * 1000;
+  return Date.now() - state.lastDaily >= 24 * 3600 * 1000;
 }
 
 function render() {
@@ -159,7 +156,6 @@ function render() {
   });
   cont.querySelectorAll('button').forEach(b => b.onclick = () => buy(b.dataset.id));
 
-  // daily
   const day = (state.dailyStreak % 7) + 1;
   document.getElementById('dailySub').textContent =
     canClaimDaily() ? `День ${day} — ${day * 100} монет` : `Уже получено. Возвращайся завтра!`;
@@ -201,17 +197,13 @@ document.getElementById('dailyBtn').onclick = () => {
 };
 
 document.getElementById('refBtn').onclick = () => {
-  const botUsername = (tg?.initDataUnsafe?.user) ? null : null; // без бэка username бота неизвестен
-  // используем текущий бот через tg.initDataUnsafe.start_param не даёт username.
-  // Проще: ты сам подставишь username своего бота в строку ниже.
-  const MY_BOT = 'ТВОЙ_БОТ_USERNAME'; // ЗАМЕНИ на username своего бота без @
   const link = `https://t.me/${MY_BOT}?startapp=${state.refId}`;
-  if (MY_BOT === 'ТВОЙ_БОТ_USERNAME') {
-    toast('Впиши username бота в коде (MY_BOT)');
-    return;
+  const text = 'Заходи в TapPet!';
+  if (tg?.openTelegramLink) {
+    tg.openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(text)}`);
+  } else {
+    window.open(`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(text)}`, '_blank');
   }
-  if (tg?.openTelegramLink) tg.openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent('Заходи в TapPet!')}`);
-  else window.open(`https://t.me/share/url?url=${encodeURIComponent(link)}&text=Заходи`, '_blank');
 };
 
 setInterval(() => {
