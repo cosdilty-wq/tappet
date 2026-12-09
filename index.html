@@ -564,4 +564,71 @@ petEl.onclick = () => {
   setTimeout(() => petEl.classList.remove('bounce'), 80);
   const rect = petEl.getBoundingClientRect();
   const wrapRect = document.getElementById('petWrap').getBoundingClientRect();
-  const isX3 = isBuffActive
+  const isX3 = isBuffActive() && (state.buffMult || 2) >= 3;
+  spawnFloat(`+${power}`, rect.left - wrapRect.left + rect.width / 2, rect.top - wrapRect.top, isX3);
+  tg?.HapticFeedback?.impactOccurred('light');
+  render();
+};
+
+document.getElementById('dailyBtn').onclick = () => {
+  if (!canClaimDaily()) return;
+  const bonus = dailyBonusAmount();
+  state.coins += bonus; state.lastDaily = Date.now(); state.dailyStreak += 1;
+  addXp(50);
+  incrementQuest('q_daily', 1);
+  tg?.HapticFeedback?.impactOccurred('medium');
+  toast(`+${bonus} монет!`);
+  save(); render();
+};
+
+let spinRotation = 0;
+document.getElementById('spinBtn').onclick = () => {
+  if (Date.now() - (state.lastSpin || 0) < SPIN_COOLDOWN_MS) return;
+  const idx = Math.floor(Math.random() * wheelSegments.length);
+  const seg = wheelSegments[idx];
+  const n = wheelSegments.length;
+  const segAngle = 360 / n;
+  const baseRot = -(idx * segAngle + segAngle / 2);
+  spinRotation += 360 * 5 + baseRot - (spinRotation % 360);
+  const wheelEl = document.getElementById('wheel');
+  wheelEl.style.transform = `rotate(${spinRotation}deg)`;
+  state.lastSpin = Date.now();
+  document.getElementById('spinResult').textContent = 'Крутится...';
+
+  setTimeout(() => {
+    if (seg.type === 'coins') {
+      state.coins += seg.value;
+      document.getElementById('spinResult').textContent = `Выпало: +${seg.value} монет!`;
+      toast(`+${seg.value} монет!`);
+    } else {
+      state.buffUntil = Date.now() + 5 * 60 * 1000;
+      state.buffMult = 2;
+      document.getElementById('spinResult').textContent = 'Выпало: бустер ×2 на 5 минут!';
+      toast('Бустер ×2 на 5 минут!');
+    }
+    tg?.HapticFeedback?.impactOccurred('medium');
+    save(); render();
+  }, 3100);
+
+  render();
+};
+
+document.getElementById('refBtn').onclick = () => {
+  const link = `https://t.me/${MY_BOT}?startapp=${state.refId}`;
+  const text = 'Заходи в TapPet!';
+  if (tg?.openTelegramLink) tg.openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(text)}`);
+  else window.open(`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(text)}`, '_blank');
+};
+
+setInterval(() => {
+  if (state.energy < state.maxEnergy) state.energy = Math.min(state.maxEnergy, state.energy + ENERGY_REGEN);
+  if (state.passive > 0) state.coins += passiveWithLevels() / 3600;
+  resetQuestsIfNeeded();
+  render();
+}, 1000);
+setInterval(save, 5000);
+window.addEventListener('beforeunload', save);
+render();
+</script>
+</body>
+</html>
