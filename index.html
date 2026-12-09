@@ -12,33 +12,60 @@
     background: #1a1a2e; color: #fff; user-select: none;
     display: flex; flex-direction: column; align-items: center;
     min-height: 100vh; padding: 16px; padding-bottom: 80px; position: relative; overflow-x: hidden;
+    transition: background .4s;
   }
+  body.buff-x2 { background: #14301f; }
+  body.buff-x3 { background: #2a1a4a; }
   h1 { font-size: 22px; margin: 8px 0; }
   .level-row { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
   .level-badge { background: #4ade80; color: #111; font-weight: 800; padding: 2px 10px; border-radius: 20px; font-size: 14px; }
   .coins { font-size: 36px; font-weight: 700; margin: 4px 0; }
   .perhour { font-size: 14px; color: #9aa; margin-bottom: 8px; }
-  .pet-wrap { position: relative; }
-  .pet { font-size: 120px; cursor: pointer; transition: transform .08s; margin: 8px 0; line-height: 1; display: inline-block; }
+
+  .pet-wrap { position: relative; display: flex; flex-direction: column; align-items: center; }
+  .pet { font-size: 120px; cursor: pointer; transition: transform .08s; margin: 8px 0; line-height: 1; display: inline-block; position: relative; z-index: 2; }
   .pet.bounce { transform: scale(.88) rotate(-4deg); }
+  .pet-glow {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%);
+    width: 160px; height: 160px; border-radius: 50%;
+    pointer-events: none; opacity: 0; transition: opacity .3s; z-index: 1;
+  }
+  .pet-glow.active { opacity: 1; animation: pulseGlow 1.2s ease-in-out infinite; }
+  .pet-glow.x2 { box-shadow: 0 0 40px 10px rgba(74,222,128,.8), inset 0 0 30px rgba(74,222,128,.4); }
+  .pet-glow.x3 { box-shadow: 0 0 40px 10px rgba(167,139,250,.9), inset 0 0 30px rgba(167,139,250,.5); }
+  @keyframes pulseGlow {
+    0%, 100% { transform: translate(-50%,-50%) scale(1); }
+    50% { transform: translate(-50%,-50%) scale(1.12); }
+  }
+  .buff-badge {
+    position: absolute; top: -6px; left: 50%; transform: translateX(-50%);
+    background: #4ade80; color: #111; font-weight: 800; font-size: 13px;
+    padding: 3px 12px; border-radius: 12px; white-space: nowrap; z-index: 3;
+    opacity: 0; transition: opacity .3s;
+  }
+  .buff-badge.active { opacity: 1; }
+  .buff-badge.x3 { background: #a78bfa; }
+
   .float {
     position: absolute; font-weight: 800; font-size: 22px; color: #4ade80;
     pointer-events: none; animation: floatUp .8s ease-out forwards; z-index: 10;
   }
+  .float.x3 { color: #a78bfa; }
   @keyframes floatUp {
     0% { opacity: 1; transform: translate(-50%, 0) scale(1); }
     100% { opacity: 0; transform: translate(-50%, -90px) scale(1.4); }
   }
+
   .xp-bar { width: 100%; max-width: 320px; height: 8px; background: #333; border-radius: 4px; overflow: hidden; margin: 4px 0; }
   .xp-fill { height: 100%; background: #facc15; transition: width .2s; }
   .xp-text { font-size: 11px; color: #9aa; margin-bottom: 8px; }
   .energy-bar { width: 100%; max-width: 320px; height: 12px; background: #333; border-radius: 6px; overflow: hidden; margin: 8px 0; }
   .energy-fill { height: 100%; background: #4ade80; transition: width .2s; }
   .energy-text { font-size: 13px; color: #9aa; }
-  .upgrades, .quests { width: 100%; max-width: 360px; margin-top: 16px; }
-  .upgrade, .quest { display: flex; justify-content: space-between; align-items: center; background: #252540; padding: 12px; border-radius: 10px; margin-bottom: 8px; gap: 10px; }
-  .upgrade button, .quest button { background: #4ade80; border: none; padding: 8px 14px; border-radius: 8px; font-weight: 600; color: #111; white-space: nowrap; }
-  .upgrade button:disabled, .quest button:disabled { background: #444; color: #888; }
+  .upgrades, .quests, .boosters { width: 100%; max-width: 360px; margin-top: 16px; }
+  .upgrade, .quest, .booster { display: flex; justify-content: space-between; align-items: center; background: #252540; padding: 12px; border-radius: 10px; margin-bottom: 8px; gap: 10px; }
+  .upgrade button, .quest button, .booster button { background: #4ade80; border: none; padding: 8px 14px; border-radius: 8px; font-weight: 600; color: #111; white-space: nowrap; }
+  .upgrade button:disabled, .quest button:disabled, .booster button:disabled { background: #444; color: #888; }
   .quest .q-info { flex: 1; }
   .quest .q-progress { height: 6px; background: #333; border-radius: 3px; overflow: hidden; margin-top: 6px; }
   .quest .q-fill { height: 100%; background: #facc15; transition: width .3s; }
@@ -48,7 +75,6 @@
   .card button:disabled { background: #444; color: #888; }
   .card .sub { font-size: 12px; color: #9aa; margin-top: 4px; }
 
-  /* --- Колесо --- */
   .wheel-container { position: relative; width: 250px; height: 250px; margin: 12px auto; }
   .wheel-pointer {
     position: absolute; top: -10px; left: 50%; transform: translateX(-50%);
@@ -78,13 +104,21 @@
   <div class="coins" id="coins">0</div>
   <div class="perhour" id="perhour">+0 / час</div>
 
-  <div class="pet-wrap" id="petWrap"><div class="pet" id="pet">🐹</div></div>
+  <div class="pet-wrap" id="petWrap">
+    <div class="buff-badge" id="buffBadge"></div>
+    <div class="pet-glow" id="petGlow"></div>
+    <div class="pet" id="pet">🐹</div>
+  </div>
 
   <div class="xp-bar"><div class="xp-fill" id="xpFill"></div></div>
   <div class="xp-text" id="xpText">0 / 100 XP</div>
 
   <div class="energy-bar"><div class="energy-fill" id="energyFill"></div></div>
   <div class="energy-text" id="energyText">1000 / 1000</div>
+
+  <div class="section-title">Бустеры</div>
+  <div class="boosters" id="boosters"></div>
+  <div class="buff-timer" id="buffTimer"></div>
 
   <div class="section-title">Колесо удачи</div>
   <div class="card" style="text-align:center">
@@ -95,7 +129,6 @@
     </div>
     <div class="spin-result" id="spinResult"></div>
     <button id="spinBtn">Крутить</button>
-    <div class="buff-timer" id="buffTimer"></div>
   </div>
 
   <div class="section-title">Апгрейды</div>
@@ -127,7 +160,6 @@ const ENERGY_REGEN = 3;
 const MY_BOT = 'tappet2024_bot';
 const QUEST_RESET_MS = 24 * 3600 * 1000;
 const SPIN_COOLDOWN_MS = 4 * 3600 * 1000;
-const BUFF_DURATION_MS = 5 * 60 * 1000;
 
 const upgrades = [
   { id: 'tap1', name: 'Крепкий палец', desc: '+1 за тап', baseCost: 100, effect: 'tap', value: 1 },
@@ -144,7 +176,12 @@ const questDefs = [
   { id: 'q_tap10', title: 'Тапни 10 раз', target: 10, rewardCoins: 200, rewardXp: 20 },
 ];
 
-// 6 секторов с подписями
+const boosterDefs = [
+  { id: 'b_x2', name: '×2 к тапу', desc: 'На 5 минут', multiplier: 2, durationMs: 5 * 60 * 1000, cost: 500 },
+  { id: 'b_x3', name: '×3 к тапу', desc: 'На 2 минуты', multiplier: 3, durationMs: 2 * 60 * 1000, cost: 1500 },
+  { id: 'b_energy', name: 'Полная энергия', desc: 'Мгновенно', multiplier: 0, durationMs: 0, cost: 300 },
+];
+
 const wheelSegments = [
   { type: 'coins', value: 100,  label: '100',  color: '#4ade80' },
   { type: 'coins', value: 250,  label: '250',  color: '#facc15' },
@@ -154,7 +191,6 @@ const wheelSegments = [
   { type: 'buff',  value: 0,    label: '×2',   color: '#34d399' },
 ];
 
-// Рисуем SVG-колесо с подписями
 function buildWheelSVG() {
   const svg = document.getElementById('wheel');
   const cx = 100, cy = 100, r = 95;
@@ -162,7 +198,6 @@ function buildWheelSVG() {
   const segAngle = 360 / n;
   let html = '';
   wheelSegments.forEach((seg, i) => {
-    // сектор: начинается сверху (-90°), идёт по часовой
     const start = -90 + i * segAngle;
     const end = start + segAngle;
     const rad = (a) => (a * Math.PI) / 180;
@@ -172,7 +207,6 @@ function buildWheelSVG() {
     const y2 = cy + r * Math.sin(rad(end));
     const largeArc = segAngle > 180 ? 1 : 0;
     html += `<path d="M ${cx} ${cy} L ${x1} ${y1} A ${r} ${r} 0 ${largeArc} 1 ${x2} ${y2} Z" fill="${seg.color}" stroke="#1a1a2e" stroke-width="2"/>`;
-    // подпись по центру сектора
     const mid = start + segAngle / 2;
     const tx = cx + (r * 0.62) * Math.cos(rad(mid));
     const ty = cy + (r * 0.62) * Math.sin(rad(mid));
@@ -192,7 +226,7 @@ if (!state) {
     refId: null, refClaimed: false,
     level: 1, xp: 0,
     quests: {}, questReset: Date.now(),
-    lastSpin: 0, buffUntil: 0
+    lastSpin: 0, buffUntil: 0, buffMult: 1
   };
 }
 if (state.level === undefined) { state.level = 1; state.xp = 0; }
@@ -200,6 +234,7 @@ if (!state.quests) { state.quests = {}; state.questReset = Date.now(); }
 if (!state.refId) state.refId = Math.random().toString(36).slice(2, 10);
 if (state.lastSpin === undefined) state.lastSpin = 0;
 if (state.buffUntil === undefined) state.buffUntil = 0;
+if (state.buffMult === undefined) state.buffMult = 1;
 
 function save() { state.lastSave = Date.now(); localStorage.setItem('tappet', JSON.stringify(state)); }
 
@@ -251,15 +286,36 @@ if (startParam && startParam !== state.refId && !state.refClaimed) {
 function costOf(u) { return Math.floor(u.baseCost * Math.pow(1.5, state.owned[u.id] || 0)); }
 function dailyBonusAmount() { return ((state.dailyStreak % 7) + 1) * 100; }
 function canClaimDaily() { return Date.now() - state.lastDaily >= 24 * 3600 * 1000; }
-function currentTapPower() { return state.buffUntil > Date.now() ? state.tapPower * 2 : state.tapPower; }
+function isBuffActive() { return state.buffUntil > Date.now(); }
+function currentTapPower() {
+  if (isBuffActive()) return state.tapPower * (state.buffMult || 2);
+  return state.tapPower;
+}
 
-function incrementQuest(id, amount = 1) {
-  if (!state.quests[id]) state.quests[id] = { progress: 0, claimed: false };
-  if (state.quests[id].claimed) return;
-  state.quests[id].progress = Math.min(
-    state.quests[id].progress + amount,
-    questDefs.find(q => q.id === id).target
-  );
+function updateBuffVisuals() {
+  const active = isBuffActive();
+  const mult = state.buffMult || 2;
+  const body = document.body;
+  const glow = document.getElementById('petGlow');
+  const badge = document.getElementById('buffBadge');
+  body.classList.remove('buff-x2', 'buff-x3');
+  glow.classList.remove('active', 'x2', 'x3');
+  badge.classList.remove('active', 'x3');
+  if (active) {
+    if (mult >= 3) {
+      body.classList.add('buff-x3');
+      glow.classList.add('active', 'x3');
+      badge.classList.add('active', 'x3');
+    } else {
+      body.classList.add('buff-x2');
+      glow.classList.add('active', 'x2');
+      badge.classList.add('active');
+    }
+    const left = Math.max(0, Math.floor((state.buffUntil - Date.now()) / 1000));
+    const mm = Math.floor(left / 60);
+    const ss = String(left % 60).padStart(2, '0');
+    badge.textContent = `×${mult} — ${mm}:${ss}`;
+  }
 }
 
 function render() {
@@ -271,6 +327,33 @@ function render() {
   document.getElementById('xpText').textContent = `${Math.floor(state.xp)} / ${need} XP`;
   document.getElementById('energyText').textContent = `${Math.floor(state.energy)} / ${state.maxEnergy}`;
   document.getElementById('energyFill').style.width = `${(state.energy / state.maxEnergy) * 100}%`;
+
+  updateBuffVisuals();
+
+  const bcont = document.getElementById('boosters');
+  bcont.innerHTML = '';
+  boosterDefs.forEach(b => {
+    const div = document.createElement('div');
+    div.className = 'booster';
+    div.innerHTML = `
+      <div>
+        <div><b>${b.name}</b></div>
+        <div style="font-size:12px;color:#9aa">${b.desc}</div>
+      </div>
+      <button ${state.coins < b.cost ? 'disabled' : ''} data-bid="${b.id}">${b.cost}</button>`;
+    bcont.appendChild(div);
+  });
+  bcont.querySelectorAll('button').forEach(btn => btn.onclick = () => buyBooster(btn.dataset.bid));
+
+  const bt = document.getElementById('buffTimer');
+  if (isBuffActive()) {
+    const left = Math.floor((state.buffUntil - Date.now()) / 1000);
+    const mm = Math.floor(left / 60);
+    const ss = String(left % 60).padStart(2, '0');
+    bt.textContent = `×${state.buffMult || 2} к тапу активен: ${mm}:${ss}`;
+  } else {
+    bt.textContent = '';
+  }
 
   const cont = document.getElementById('upgrades');
   cont.innerHTML = '';
@@ -321,15 +404,6 @@ function render() {
     const m = Math.floor((left % 3600000) / 60000);
     spinBtn.textContent = `Через ${h}ч ${m}м`;
   }
-  const buffTimer = document.getElementById('buffTimer');
-  if (state.buffUntil > Date.now()) {
-    const left = Math.floor((state.buffUntil - Date.now()) / 1000);
-    const mm = Math.floor(left / 60);
-    const ss = String(left % 60).padStart(2, '0');
-    buffTimer.textContent = `×2 к тапу активен: ${mm}:${ss}`;
-  } else {
-    buffTimer.textContent = '';
-  }
 
   const day = (state.dailyStreak % 7) + 1;
   document.getElementById('dailySub').textContent =
@@ -337,6 +411,22 @@ function render() {
   const db = document.getElementById('dailyBtn');
   db.disabled = !canClaimDaily();
   db.textContent = canClaimDaily() ? 'Забрать бонус' : 'Получено сегодня';
+}
+
+function buyBooster(id) {
+  const b = boosterDefs.find(x => x.id === id);
+  if (!b || state.coins < b.cost) return;
+  state.coins -= b.cost;
+  if (b.id === 'b_energy') {
+    state.energy = state.maxEnergy;
+    toast('Энергия заполнена!');
+  } else {
+    state.buffUntil = Date.now() + b.durationMs;
+    state.buffMult = b.multiplier;
+    toast(`×${b.multiplier} на ${Math.round(b.durationMs / 60000)} мин!`);
+  }
+  tg?.HapticFeedback?.impactOccurred('medium');
+  save(); render();
 }
 
 function claimQuest(id) {
@@ -366,12 +456,22 @@ function buy(id) {
   save(); render();
 }
 
-function spawnFloat(text, x, y) {
+function spawnFloat(text, x, y, isX3) {
   const el = document.createElement('div');
-  el.className = 'float'; el.textContent = text;
+  el.className = 'float' + (isX3 ? ' x3' : '');
+  el.textContent = text;
   el.style.left = x + 'px'; el.style.top = y + 'px';
   document.getElementById('petWrap').appendChild(el);
   setTimeout(() => el.remove(), 800);
+}
+
+function incrementQuest(id, amount = 1) {
+  if (!state.quests[id]) state.quests[id] = { progress: 0, claimed: false };
+  if (state.quests[id].claimed) return;
+  state.quests[id].progress = Math.min(
+    state.quests[id].progress + amount,
+    questDefs.find(q => q.id === id).target
+  );
 }
 
 const petEl = document.getElementById('pet');
@@ -387,7 +487,8 @@ petEl.onclick = () => {
   setTimeout(() => petEl.classList.remove('bounce'), 80);
   const rect = petEl.getBoundingClientRect();
   const wrapRect = document.getElementById('petWrap').getBoundingClientRect();
-  spawnFloat(`+${power}`, rect.left - wrapRect.left + rect.width / 2, rect.top - wrapRect.top);
+  const isX3 = isBuffActive() && (state.buffMult || 2) >= 3;
+  spawnFloat(`+${power}`, rect.left - wrapRect.left + rect.width / 2, rect.top - wrapRect.top, isX3);
   tg?.HapticFeedback?.impactOccurred('light');
   render();
 };
@@ -403,7 +504,6 @@ document.getElementById('dailyBtn').onclick = () => {
   save(); render();
 };
 
-// ---- Колесо ----
 let spinRotation = 0;
 document.getElementById('spinBtn').onclick = () => {
   if (Date.now() - (state.lastSpin || 0) < SPIN_COOLDOWN_MS) return;
@@ -411,13 +511,6 @@ document.getElementById('spinBtn').onclick = () => {
   const seg = wheelSegments[idx];
   const n = wheelSegments.length;
   const segAngle = 360 / n;
-  // указатель сверху (12 часов). Чтобы сектор idx оказался под указателем,
-  // колесо должно повернуться так, чтобы центр сектора попал на -90°.
-  // Сектор idx в SVG начинается под углом -90 + idx*segAngle (по часовой).
-  // Центр сектора: -90 + idx*segAngle + segAngle/2.
-  // Нужно: (центр + rotation) ≡ -90 (mod 360)
-  // rotation = -90 - центр = -90 - (-90 + idx*segAngle + segAngle/2) = -(idx*segAngle + segAngle/2)
-  // добавим 5 полных оборотов для эффекта
   const baseRot = -(idx * segAngle + segAngle / 2);
   spinRotation += 360 * 5 + baseRot - (spinRotation % 360);
   const wheelEl = document.getElementById('wheel');
@@ -431,7 +524,8 @@ document.getElementById('spinBtn').onclick = () => {
       document.getElementById('spinResult').textContent = `Выпало: +${seg.value} монет!`;
       toast(`+${seg.value} монет!`);
     } else {
-      state.buffUntil = Date.now() + BUFF_DURATION_MS;
+      state.buffUntil = Date.now() + 5 * 60 * 1000;
+      state.buffMult = 2;
       document.getElementById('spinResult').textContent = 'Выпало: бустер ×2 на 5 минут!';
       toast('Бустер ×2 на 5 минут!');
     }
